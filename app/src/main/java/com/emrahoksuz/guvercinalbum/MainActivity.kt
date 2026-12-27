@@ -21,6 +21,7 @@ class MainActivity:Activity(){
  private val fileRequestCode=4103
  private val backupRequestCode=4104
  private var pendingBackup:ByteArray?=null
+ private val backupBuilder=StringBuilder()
  override fun onCreate(savedInstanceState:Bundle?){
   super.onCreate(savedInstanceState)
   web=WebView(this)
@@ -83,11 +84,23 @@ class MainActivity:Activity(){
  }
  private inner class BackupBridge{
   @JavascriptInterface
-  fun saveBackup(dataUrl:String):Boolean{
+  fun beginBackup():Boolean{
+   return try{ synchronized(backupBuilder){backupBuilder.setLength(0)};true }catch(e:Exception){false}
+  }
+  @JavascriptInterface
+  fun appendBackupChunk(chunk:String):Boolean{
    return try{
-    val encoded=dataUrl.substringAfter(",",dataUrl)
-    val bytes=Base64.decode(encoded,Base64.DEFAULT)
-    pendingBackup=bytes
+    if(chunk.length>50000)return false
+    synchronized(backupBuilder){backupBuilder.append(chunk)}
+    true
+   }catch(e:Exception){Log.e("GuvercinAlbumBackup","Chunk append failed",e);false}
+  }
+  @JavascriptInterface
+  fun finishBackup():Boolean{
+   return try{
+    val json=synchronized(backupBuilder){backupBuilder.toString().also{backupBuilder.setLength(0)}}
+    if(json.isBlank())return false
+    pendingBackup=json.toByteArray(Charsets.UTF_8)
     runOnUiThread{
      try{
       val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).apply{
@@ -102,10 +115,7 @@ class MainActivity:Activity(){
      }
     }
     true
-   }catch(e:Exception){
-    Log.e("GuvercinAlbumBackup","Backup preparation failed",e)
-    false
-   }
+   }catch(e:Exception){Log.e("GuvercinAlbumBackup","Backup finalization failed",e);false}
   }
  }
  override fun onBackPressed(){
