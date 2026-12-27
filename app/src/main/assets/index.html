@@ -58,3 +58,4 @@ async function backup(){let data={version:1,birds:db.birds,young:db.young,notes:
 async function restore(input){let f=input.files[0];if(!f)return;try{let data=JSON.parse(await f.text());for(const s of ['birds','young','notes'])for(const x of (data[s]||[]))await save(s,x);for(const x of (data.media||[])){x.blob=await (await fetch(x.blobData)).blob();delete x.blobData;await save('media',x)}await load();alert('Yedek geri yüklendi.')}catch(e){alert('Yedek dosyası okunamadı: '+e.message)}}
 load().catch(e=>{console.error('Veri tabanı başlatılamadı',e);$('main').innerHTML='<div class="card"><h2>Veri deposu açılamadı</h2><p>Uygulamanın yerel kayıt alanı başlatılamadı. Uygulamayı kapatıp yeniden aç. Sorun sürerse bu hata ekranının görüntüsünü gönder.</p><p class="muted">'+esc(e&&e.message?e.message:String(e))+'</p></div>';});
 </script></body></html>
+<!-- UI and folder action fixes -->
