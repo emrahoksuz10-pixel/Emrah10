@@ -9,12 +9,18 @@ import android.content.Intent
 import android.net.Uri
 import android.util.Log
 import android.webkit.ConsoleMessage
+import android.webkit.JavascriptInterface
+import android.provider.OpenableColumns
+import android.util.Base64
+import java.io.IOException
 import android.widget.Toast
 
 class MainActivity:Activity(){
  private lateinit var web:WebView
  private var callback:ValueCallback<Array<Uri>>?=null
  private val fileRequestCode=4103
+ private val backupRequestCode=4104
+ private var pendingBackup:ByteArray?=null
  override fun onCreate(savedInstanceState:Bundle?){
   super.onCreate(savedInstanceState)
   web=WebView(this)
@@ -25,6 +31,7 @@ class MainActivity:Activity(){
   web.settings.allowContentAccess=true
   web.settings.javaScriptCanOpenWindowsAutomatically=true
   web.webViewClient=WebViewClient()
+  web.addJavascriptInterface(BackupBridge(),"AndroidBackup")
   web.webChromeClient=object:WebChromeClient(){
    override fun onConsoleMessage(message:ConsoleMessage):Boolean{
     Log.d("GuvercinAlbumWeb", "${message.message()} -- line ${message.lineNumber()}")
@@ -61,6 +68,44 @@ class MainActivity:Activity(){
   if(requestCode==fileRequestCode){
    val result=if(resultCode==RESULT_OK&&data?.data!=null)arrayOf(data.data!!) else null
    callback?.onReceiveValue(result);callback=null
+  }else if(requestCode==backupRequestCode){
+   val bytes=pendingBackup
+   pendingBackup=null
+   if(resultCode==RESULT_OK&&data?.data!=null&&bytes!=null){
+    try{
+     contentResolver.openOutputStream(data.data!!)?.use{it.write(bytes);it.flush()}
+     Toast.makeText(this,"Yedek dosyası başarıyla kaydedildi.",Toast.LENGTH_LONG).show()
+    }catch(e:Exception){
+     Toast.makeText(this,"Yedek kaydedilemedi: ${e.message}",Toast.LENGTH_LONG).show()
+    }
+   }else Toast.makeText(this,"Yedek kaydetme iptal edildi.",Toast.LENGTH_SHORT).show()
+  }
+ }
+ private inner class BackupBridge{
+  @JavascriptInterface
+  fun saveBackup(dataUrl:String):Boolean{
+   return try{
+    val encoded=dataUrl.substringAfter(",",dataUrl)
+    val bytes=Base64.decode(encoded,Base64.DEFAULT)
+    pendingBackup=bytes
+    runOnUiThread{
+     try{
+      val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).apply{
+       addCategory(Intent.CATEGORY_OPENABLE)
+       type="application/json"
+       putExtra(Intent.EXTRA_TITLE,"Emrah_Guvercin_Album_Yedek.json")
+      }
+      startActivityForResult(intent,backupRequestCode)
+     }catch(e:Exception){
+      pendingBackup=null
+      Toast.makeText(this@MainActivity,"Dosya kaydetme ekranı açılamadı: ${e.message}",Toast.LENGTH_LONG).show()
+     }
+    }
+    true
+   }catch(e:Exception){
+    Log.e("GuvercinAlbumBackup","Backup preparation failed",e)
+    false
+   }
   }
  }
  override fun onBackPressed(){
