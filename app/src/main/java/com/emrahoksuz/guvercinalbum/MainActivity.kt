@@ -20,6 +20,7 @@ class MainActivity:Activity(){
  private var callback:ValueCallback<Array<Uri>>?=null
  private val fileRequestCode=4103
  private val backupRequestCode=4104
+ private val restoreRequestCode=4105
  private var pendingBackup:ByteArray?=null
  private val backupBuilder=StringBuilder()
  override fun onCreate(savedInstanceState:Bundle?){
@@ -79,6 +80,15 @@ class MainActivity:Activity(){
     try{contentResolver.takePersistableUriPermission(data!!.data!!,Intent.FLAG_GRANT_READ_URI_PERMISSION)}catch(_:Exception){}
    }
    callback?.onReceiveValue(result);callback=null
+  }else if(requestCode==restoreRequestCode){
+   if(resultCode==RESULT_OK&&data?.data!=null){
+    try{
+     val bytes=contentResolver.openInputStream(data.data!!)?.use{it.readBytes()}?:throw IOException("Dosya okunamadı.")
+     if(bytes.isEmpty())throw IOException("Seçilen yedek dosyası gerçekten boş.")
+     val encoded=Base64.encodeToString(bytes,Base64.NO_WRAP)
+     runOnUiThread{web.evaluateJavascript("window.restoreBackupFromAndroid && window.restoreBackupFromAndroid('$encoded')",null)}
+    }catch(e:Exception){Toast.makeText(this,"Yedek okunamadı: ${e.message}",Toast.LENGTH_LONG).show()}
+   }
   }else if(requestCode==backupRequestCode){
    val bytes=pendingBackup
    pendingBackup=null
@@ -98,6 +108,20 @@ class MainActivity:Activity(){
   return try{contentResolver.query(uri,arrayOf(OpenableColumns.SIZE),null,null,null)?.use{c->if(c.moveToFirst()&&!c.isNull(0))c.getLong(0) else -1L}?:-1L}catch(_:Exception){-1L}
  }
  private inner class BackupBridge{
+  @JavascriptInterface
+  fun chooseBackupFile(){
+   runOnUiThread{
+    try{
+     val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{
+      addCategory(Intent.CATEGORY_OPENABLE)
+      type="application/json"
+      addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+     }
+     startActivityForResult(intent,restoreRequestCode)
+    }catch(e:Exception){Toast.makeText(this@MainActivity,"Yedek dosyası seçilemedi: ${e.message}",Toast.LENGTH_LONG).show()}
+   }
+  }
+
   @JavascriptInterface
   fun beginBackup():Boolean{
    return try{ synchronized(backupBuilder){backupBuilder.setLength(0)};true }catch(e:Exception){false}
