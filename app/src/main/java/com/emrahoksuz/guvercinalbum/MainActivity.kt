@@ -84,9 +84,9 @@ class MainActivity:Activity(){
    pendingBackup=null
    if(resultCode==RESULT_OK&&data?.data!=null&&bytes!=null){
     try{
-     val output=contentResolver.openOutputStream(data.data!!) ?: throw IOException("Dosya yazma akışı açılamadı.")
+     val output=contentResolver.openOutputStream(data.data!!,"wt") ?: throw IOException("Dosya yazma akışı açılamadı.")
      output.use{it.write(bytes);it.flush()}
-     if(bytes.isEmpty())throw IOException("Yedek verisi boş.")
+     if(bytes.isEmpty())throw IOException("Yedek verisi boş."); if(outputSize(data.data!!)<bytes.size)throw IOException("Dosyaya yazılan veri eksik.")
      Toast.makeText(this,"Yedek dosyası başarıyla kaydedildi (${bytes.size} bayt).",Toast.LENGTH_LONG).show()
     }catch(e:Exception){
      Toast.makeText(this,"Yedek kaydedilemedi: ${e.message}",Toast.LENGTH_LONG).show()
@@ -94,7 +94,7 @@ class MainActivity:Activity(){
    }else Toast.makeText(this,"Yedek kaydetme iptal edildi.",Toast.LENGTH_SHORT).show()
   }
  }
- private inner class BackupBridge{
+ private fun outputSize(uri:Uri):Long{\n  return try{contentResolver.query(uri,arrayOf(OpenableColumns.SIZE),null,null,null)?.use{c->if(c.moveToFirst()&&!c.isNull(0))c.getLong(0) else -1L}?:-1L}catch(_:Exception){-1L}\n }\n private inner class BackupBridge{
   @JavascriptInterface
   fun beginBackup():Boolean{
    return try{ synchronized(backupBuilder){backupBuilder.setLength(0)};true }catch(e:Exception){false}
