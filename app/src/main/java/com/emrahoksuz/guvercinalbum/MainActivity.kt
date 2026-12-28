@@ -86,7 +86,17 @@ class MainActivity:Activity(){
      val bytes=contentResolver.openInputStream(data.data!!)?.use{it.readBytes()}?:throw IOException("Dosya okunamadı.")
      if(bytes.isEmpty())throw IOException("Seçilen yedek dosyası gerçekten boş.")
      val encoded=Base64.encodeToString(bytes,Base64.NO_WRAP)
-     runOnUiThread{web.evaluateJavascript("window.restoreBackupFromAndroid && window.restoreBackupFromAndroid('$encoded')",null)}
+     runOnUiThread{
+      web.evaluateJavascript("window.beginRestoreBackupFromAndroid && window.beginRestoreBackupFromAndroid()",null)
+      var offset=0
+      while(offset<encoded.length){
+       val end=minOf(offset+12000,encoded.length)
+       val chunk=encoded.substring(offset,end)
+       web.evaluateJavascript("window.appendRestoreBackupChunk && window.appendRestoreBackupChunk('$chunk')",null)
+       offset=end
+      }
+      web.evaluateJavascript("window.finishRestoreBackupFromAndroid && window.finishRestoreBackupFromAndroid()",null)
+     }
     }catch(e:Exception){Toast.makeText(this,"Yedek okunamadı: ${e.message}",Toast.LENGTH_LONG).show()}
    }
   }else if(requestCode==backupRequestCode){
