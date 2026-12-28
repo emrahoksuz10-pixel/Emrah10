@@ -113,8 +113,10 @@ class MainActivity:Activity(){
   fun finishBackup():Boolean{
    return try{
     val json=synchronized(backupBuilder){backupBuilder.toString().also{backupBuilder.setLength(0)}}
-    if(json.isBlank())return false
+    if(json.isBlank()||json.length<80)return false
+    if(!json.contains("\\\"app\\\":\\\"Emrah_Guvercin_Album\\\""))return false
     pendingBackup=json.toByteArray(Charsets.UTF_8)
+    if(pendingBackup!!.isEmpty())return false
     runOnUiThread{
      try{
       val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).apply{
