@@ -42,12 +42,19 @@ class MainActivity:Activity(){
     callback?.onReceiveValue(null)
     callback=c
     return try{
-     val types=(p?.acceptTypes?: emptyArray()).filter{it.isNotBlank() && it!="*/*"}.distinct().toTypedArray()
+     val types=(p?.acceptTypes?: emptyArray()).mapNotNull{raw->
+      val t=raw.trim().lowercase()
+      when{
+       t=="*.json"||t==".json"->"application/json"
+       t.contains("/") && !t.startsWith(".")->t
+       else->null
+      }
+     }.distinct().toTypedArray()
      val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{
       addCategory(Intent.CATEGORY_OPENABLE)
       type=if(types.size==1)types[0] else "*/*"
       if(types.size>1)putExtra(Intent.EXTRA_MIME_TYPES,types)
-      addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
      }
      startActivityForResult(intent,fileRequestCode)
      true
@@ -68,14 +75,19 @@ class MainActivity:Activity(){
   super.onActivityResult(requestCode,resultCode,data)
   if(requestCode==fileRequestCode){
    val result=if(resultCode==RESULT_OK&&data?.data!=null)arrayOf(data.data!!) else null
+   if(result!=null){
+    try{contentResolver.takePersistableUriPermission(data!!.data!!,Intent.FLAG_GRANT_READ_URI_PERMISSION)}catch(_:Exception){}
+   }
    callback?.onReceiveValue(result);callback=null
   }else if(requestCode==backupRequestCode){
    val bytes=pendingBackup
    pendingBackup=null
    if(resultCode==RESULT_OK&&data?.data!=null&&bytes!=null){
     try{
-     contentResolver.openOutputStream(data.data!!)?.use{it.write(bytes);it.flush()}
-     Toast.makeText(this,"Yedek dosyası başarıyla kaydedildi.",Toast.LENGTH_LONG).show()
+     val output=contentResolver.openOutputStream(data.data!!) ?: throw IOException("Dosya yazma akışı açılamadı.")
+     output.use{it.write(bytes);it.flush()}
+     if(bytes.isEmpty())throw IOException("Yedek verisi boş.")
+     Toast.makeText(this,"Yedek dosyası başarıyla kaydedildi (${bytes.size} bayt).",Toast.LENGTH_LONG).show()
     }catch(e:Exception){
      Toast.makeText(this,"Yedek kaydedilemedi: ${e.message}",Toast.LENGTH_LONG).show()
     }
