@@ -94,7 +94,9 @@ class MainActivity:Activity(){
    }else Toast.makeText(this,"Yedek kaydetme iptal edildi.",Toast.LENGTH_SHORT).show()
   }
  }
- private fun outputSize(uri:Uri):Long{\n  return try{contentResolver.query(uri,arrayOf(OpenableColumns.SIZE),null,null,null)?.use{c->if(c.moveToFirst()&&!c.isNull(0))c.getLong(0) else -1L}?:-1L}catch(_:Exception){-1L}\n }\n private inner class BackupBridge{
+ private fun outputSize(uri:Uri):Long{
+  return try{contentResolver.query(uri,arrayOf(OpenableColumns.SIZE),null,null,null)?.use{c->if(c.moveToFirst()&&!c.isNull(0))c.getLong(0) else -1L}?:-1L}catch(_:Exception){-1L}
+ }\n private inner class BackupBridge{
   @JavascriptInterface
   fun beginBackup():Boolean{
    return try{ synchronized(backupBuilder){backupBuilder.setLength(0)};true }catch(e:Exception){false}
