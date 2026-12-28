@@ -114,7 +114,7 @@ class MainActivity:Activity(){
    return try{
     val json=synchronized(backupBuilder){backupBuilder.toString().also{backupBuilder.setLength(0)}}
     if(json.isBlank()||json.length<80)return false
-    if(!json.contains("\\\"app\\\":\\\"Emrah_Guvercin_Album\\\""))return false
+    if(org.json.JSONObject(json).optString("app")!="Emrah_Guvercin_Album")return false
     pendingBackup=json.toByteArray(Charsets.UTF_8)
     if(pendingBackup!!.isEmpty())return false
     runOnUiThread{
