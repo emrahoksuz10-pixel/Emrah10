@@ -47,9 +47,9 @@ class MainActivity:Activity(){
   web.webViewClient=object:WebViewClient(){
    override fun shouldInterceptRequest(view:WebView?,request:WebResourceRequest?):WebResourceResponse?{
     val url=request?.url ?: return null
-    if(url.path=="/assets/cover-header.webp"){
+    if(url.path=="/assets/cover-custom.webp"){
      return try{
-      val bytes=assets.open("cover-header.webp").use{it.readBytes()}
+      val bytes=assets.open("cover-custom.webp").use{it.readBytes()}
       WebResourceResponse("image/webp",null,java.io.ByteArrayInputStream(bytes))
      }catch(e:Exception){
       Log.e("GuvercinAlbumWeb","Cover asset load failed",e)
