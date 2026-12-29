@@ -165,7 +165,7 @@ class MainActivity:Activity(){
   fun appendBackupChunk(chunk:String?):Boolean{
    return try{
     val safe=chunk?:return false
-    if(safe.length>10000)return false
+    if(safe.length>20000)return false
     synchronized(backupBuilder){
      val output=backupOutput?:return false
      output.write(safe.toByteArray(Charsets.UTF_8))
