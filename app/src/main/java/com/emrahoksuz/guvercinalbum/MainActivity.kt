@@ -11,6 +11,10 @@ import android.util.Log
 import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
 import android.provider.OpenableColumns
+import android.provider.MediaStore
+import android.content.ContentValues
+import android.os.Build
+import android.os.Environment
 import android.util.Base64
 import java.io.IOException
 import android.widget.Toast
@@ -23,6 +27,9 @@ class MainActivity:Activity(){
  private val restoreRequestCode=4105
  private var pendingBackup:ByteArray?=null
  private val backupBuilder=StringBuilder()
+ private val mediaDownloadBuilder=StringBuilder()
+ private var mediaDownloadName="guvercin-medya"
+ private var mediaDownloadMime="application/octet-stream"
  override fun onCreate(savedInstanceState:Bundle?){
   super.onCreate(savedInstanceState)
   web=WebView(this)
@@ -167,6 +174,29 @@ class MainActivity:Activity(){
     }
     true
    }catch(e:Exception){Log.e("GuvercinAlbumBackup","Backup finalization failed",e);false}
+  }
+
+  @JavascriptInterface
+  fun beginMediaDownload(name:String,mime:String):Boolean{
+   return try{synchronized(mediaDownloadBuilder){mediaDownloadBuilder.setLength(0)};mediaDownloadName=name.replace(Regex("[\\\\\\\\/:*?\\\"<>|]"),"_").take(120).ifBlank{"guvercin-medya"};mediaDownloadMime=mime.ifBlank{"application/octet-stream"};true}catch(e:Exception){false}
+  }
+  @JavascriptInterface
+  fun appendMediaDownloadChunk(chunk:String):Boolean{
+   return try{if(chunk.length>20000)return false;synchronized(mediaDownloadBuilder){mediaDownloadBuilder.append(chunk)};true}catch(e:Exception){false}
+  }
+  @JavascriptInterface
+  fun finishMediaDownload():Boolean{
+   return try{
+    val encoded=synchronized(mediaDownloadBuilder){mediaDownloadBuilder.toString().also{mediaDownloadBuilder.setLength(0)}}
+    if(encoded.isBlank())return false
+    val bytes=Base64.decode(encoded,Base64.DEFAULT)
+    val values=ContentValues().apply{put(MediaStore.MediaColumns.DISPLAY_NAME,mediaDownloadName);put(MediaStore.MediaColumns.MIME_TYPE,mediaDownloadMime);if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.Q){put(MediaStore.MediaColumns.RELATIVE_PATH,Environment.DIRECTORY_DOWNLOADS+"/GuvercinAlbum");put(MediaStore.MediaColumns.IS_PENDING,1)}}
+    val uri=contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,values)?:return false
+    contentResolver.openOutputStream(uri)?.use{it.write(bytes);it.flush()}?:throw IOException("Dosya yazılamadı.")
+    if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.Q){val done=ContentValues().apply{put(MediaStore.MediaColumns.IS_PENDING,0)};contentResolver.update(uri,done,null,null)}
+    runOnUiThread{Toast.makeText(this@MainActivity,"Dosya İndirilenler/GüvercinAlbum klasörüne kaydedildi.",Toast.LENGTH_LONG).show()}
+    true
+   }catch(e:Exception){Log.e("GuvercinAlbumMedia","Download failed",e);runOnUiThread{Toast.makeText(this@MainActivity,"İndirme hatası: ${e.message}",Toast.LENGTH_LONG).show()};false}
   }
  }
  override fun onBackPressed(){
