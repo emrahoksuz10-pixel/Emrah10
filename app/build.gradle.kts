@@ -6,11 +6,11 @@ android {
     namespace = "com.emrahoksuz.guvercinalbum"
     compileSdk = 35
     defaultConfig {
-        applicationId = "com.emrahoksuz.guvercinalbum.v2"
+        applicationId = "com.emrahoksuz.guvercinalbum.v3"
         minSdk = 23
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 1
+        versionName = "1.0"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
