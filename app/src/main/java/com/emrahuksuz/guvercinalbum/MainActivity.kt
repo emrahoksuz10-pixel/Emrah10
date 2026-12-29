@@ -94,7 +94,10 @@ class MainActivity:Activity(){
   }
   setContentView(web)
   // Stable HTTPS origin enables persistent IndexedDB in Android WebView.
+  val coverBytes=assets.open("cover-custom.webp").use{it.readBytes()}
+  val coverData=Base64.encodeToString(coverBytes,Base64.NO_WRAP)
   val page=assets.open("index.html").bufferedReader(Charsets.UTF_8).use{it.readText()}
+   .replace("src=\"cover-custom.webp\"", "src=\"data:image/webp;base64,$coverData\"")
   web.loadDataWithBaseURL("https://appassets.androidplatform.net/assets/",page,"text/html","UTF-8",null)
  }
  @Deprecated("Deprecated")
