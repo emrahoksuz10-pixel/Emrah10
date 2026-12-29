@@ -17,6 +17,8 @@ import android.os.Build
 import android.os.Environment
 import android.util.Base64
 import java.io.IOException
+import java.io.File
+import java.io.FileOutputStream
 import android.widget.Toast
 
 class MainActivity:Activity(){
@@ -25,7 +27,8 @@ class MainActivity:Activity(){
  private val fileRequestCode=4103
  private val backupRequestCode=4104
  private val restoreRequestCode=4105
- private var pendingBackup:ByteArray?=null
+ private var pendingBackupFile:File?=null
+ private var backupOutput:FileOutputStream?=null
  private val backupBuilder=StringBuilder()
  private val mediaDownloadBuilder=StringBuilder()
  private var mediaDownloadName="guvercin-medya"
@@ -107,18 +110,23 @@ class MainActivity:Activity(){
     }catch(e:Exception){Toast.makeText(this,"Yedek okunamadı: ${e.message}",Toast.LENGTH_LONG).show()}
    }
   }else if(requestCode==backupRequestCode){
-   val bytes=pendingBackup
-   pendingBackup=null
-   if(resultCode==RESULT_OK&&data?.data!=null&&bytes!=null){
+   val file=pendingBackupFile
+   pendingBackupFile=null
+   if(resultCode==RESULT_OK&&data?.data!=null&&file!=null&&file.exists()){
     try{
      val output=contentResolver.openOutputStream(data.data!!,"wt") ?: throw IOException("Dosya yazma akışı açılamadı.")
-     output.use{it.write(bytes);it.flush()}
-     if(bytes.isEmpty())throw IOException("Yedek verisi boş."); if(outputSize(data.data!!)<bytes.size)throw IOException("Dosyaya yazılan veri eksik.")
-     Toast.makeText(this,"Yedek dosyası başarıyla kaydedildi (${bytes.size} bayt).",Toast.LENGTH_LONG).show()
+     output.use{out->file.inputStream().use{input->input.copyTo(out,64*1024);out.flush()}}
+     if(file.length()==0L)throw IOException("Yedek verisi boş.")
+     val written=outputSize(data.data!!)
+     if(written>=0L&&written<file.length())throw IOException("Dosyaya yazılan veri eksik.")
+     Toast.makeText(this,"Yedek dosyası başarıyla kaydedildi ("+file.length()+" bayt).",Toast.LENGTH_LONG).show()
     }catch(e:Exception){
-     Toast.makeText(this,"Yedek kaydedilemedi: ${e.message}",Toast.LENGTH_LONG).show()
-    }
-   }else Toast.makeText(this,"Yedek kaydetme iptal edildi.",Toast.LENGTH_SHORT).show()
+     Toast.makeText(this,"Yedek kaydedilemedi: "+e.message,Toast.LENGTH_LONG).show()
+    }finally{file.delete()}
+   }else{
+    file?.delete()
+    Toast.makeText(this,"Yedek kaydetme iptal edildi.",Toast.LENGTH_SHORT).show()
+   }
   }
  }
  private fun outputSize(uri:Uri):Long{
@@ -141,25 +149,44 @@ class MainActivity:Activity(){
 
   @JavascriptInterface
   fun beginBackup():Boolean{
-   return try{ synchronized(backupBuilder){backupBuilder.setLength(0)};true }catch(e:Exception){false}
+   return try{
+    synchronized(backupBuilder){
+     backupOutput?.close()
+     pendingBackupFile?.delete()
+     val file=File.createTempFile("guvercin_album_backup_",".json",cacheDir)
+     backupOutput=FileOutputStream(file)
+     pendingBackupFile=file
+     backupBuilder.setLength(0)
+    }
+    true
+   }catch(e:Exception){Log.e("GuvercinAlbumBackup","Backup start failed",e);false}
   }
   @JavascriptInterface
   fun appendBackupChunk(chunk:String?):Boolean{
    return try{
     val safe=chunk?:return false
     if(safe.length>10000)return false
-    synchronized(backupBuilder){backupBuilder.append(safe)}
+    synchronized(backupBuilder){
+     val output=backupOutput?:return false
+     output.write(safe.toByteArray(Charsets.UTF_8))
+     if(backupBuilder.length<4096)backupBuilder.append(safe.take(4096-backupBuilder.length))
+    }
     true
    }catch(t:Throwable){Log.e("GuvercinAlbumBackup","Chunk append failed",t);false}
   }
   @JavascriptInterface
   fun finishBackup():Boolean{
    return try{
-    val json=synchronized(backupBuilder){backupBuilder.toString().also{backupBuilder.setLength(0)}}
-    if(json.isBlank()||json.length<80)return false
-    if(org.json.JSONObject(json).optString("app")!="Emrah_Guvercin_Album")return false
-    pendingBackup=json.toByteArray(Charsets.UTF_8)
-    if(pendingBackup!!.isEmpty())return false
+    synchronized(backupBuilder){
+     backupOutput?.flush()
+     backupOutput?.fd?.sync()
+     backupOutput?.close()
+     backupOutput=null
+     val prefix=backupBuilder.toString()
+     backupBuilder.setLength(0)
+     val current=pendingBackupFile
+     if(current==null||!current.exists()||current.length()<80L||!prefix.contains("Emrah_Guvercin_Album"))return false
+    }
     runOnUiThread{
      try{
       val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).apply{
@@ -169,14 +196,14 @@ class MainActivity:Activity(){
       }
       startActivityForResult(intent,backupRequestCode)
      }catch(e:Exception){
-      pendingBackup=null
-      Toast.makeText(this@MainActivity,"Dosya kaydetme ekranı açılamadı: ${e.message}",Toast.LENGTH_LONG).show()
+      pendingBackupFile?.delete()
+      pendingBackupFile=null
+      Toast.makeText(this@MainActivity,"Dosya kaydetme ekranı açılamadı: "+e.message,Toast.LENGTH_LONG).show()
      }
     }
     true
    }catch(e:Exception){Log.e("GuvercinAlbumBackup","Backup finalization failed",e);false}
   }
-
   @JavascriptInterface
   fun beginMediaDownload(name:String,mime:String):Boolean{
    return try{synchronized(mediaDownloadBuilder){mediaDownloadBuilder.setLength(0)};mediaDownloadName=name.replace(Regex("[\\\\\\\\/:*?\\\"<>|]"),"_").take(120).ifBlank{"guvercin-medya"};mediaDownloadMime=mime.ifBlank{"application/octet-stream"};true}catch(e:Exception){false}
