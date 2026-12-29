@@ -144,12 +144,13 @@ class MainActivity:Activity(){
    return try{ synchronized(backupBuilder){backupBuilder.setLength(0)};true }catch(e:Exception){false}
   }
   @JavascriptInterface
-  fun appendBackupChunk(chunk:String):Boolean{
+  fun appendBackupChunk(chunk:String?):Boolean{
    return try{
-    if(chunk.length>50000)return false
-    synchronized(backupBuilder){backupBuilder.append(chunk)}
+    val safe=chunk?:return false
+    if(safe.length>10000)return false
+    synchronized(backupBuilder){backupBuilder.append(safe)}
     true
-   }catch(e:Exception){Log.e("GuvercinAlbumBackup","Chunk append failed",e);false}
+   }catch(t:Throwable){Log.e("GuvercinAlbumBackup","Chunk append failed",t);false}
   }
   @JavascriptInterface
   fun finishBackup():Boolean{
