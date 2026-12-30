@@ -31,6 +31,19 @@ jobs:
           PY
           node --check /tmp/app.js
 
+      - name: Normalize Android PNG resources
+        run: |
+          python3 -m pip install --quiet Pillow
+          python3 - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+          for path in Path('app/src/main/res').rglob('*.png'):
+              with Image.open(path) as source:
+                  image = source.convert('RGBA')
+                  image.save(path, format='PNG', optimize=True)
+              print(f'Normalized {path}')
+          PY
+
       - name: Decode release keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
