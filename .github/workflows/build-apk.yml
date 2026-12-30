@@ -31,17 +31,22 @@ jobs:
           PY
           node --check /tmp/app.js
 
-      - name: Normalize Android PNG resources
+      - name: Rebuild Android launcher PNG resources
         run: |
           python3 -m pip install --quiet Pillow
           python3 - <<'PY'
           from pathlib import Path
           from PIL import Image
-          for path in Path('app/src/main/res').rglob('*.png'):
-              with Image.open(path) as source:
-                  image = source.convert('RGBA')
-                  image.save(path, format='PNG', optimize=True)
-              print(f'Normalized {path}')
+          source = Path('app/src/main/res/drawable-nodpi/app_icon.jpg')
+          with Image.open(source) as original:
+              original.load()
+              icon = original.convert('RGBA')
+          for folder in Path('app/src/main/res').glob('mipmap-*'):
+              target = folder / 'app_icon.png'
+              if target.exists():
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  icon.resize((192, 192), Image.Resampling.LANCZOS).save(target, format='PNG', optimize=True)
+                  print(f'Rebuilt {target}')
           PY
 
       - name: Decode release keystore
