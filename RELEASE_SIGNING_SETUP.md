@@ -1,0 +1,1 @@
+Release APK signing is configured to use the repository Actions secrets KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD. Keep the keystore and credentials private; never commit them to the repository.
