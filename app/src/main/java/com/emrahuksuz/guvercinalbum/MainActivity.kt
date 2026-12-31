@@ -32,9 +32,10 @@ class MainActivity:Activity(){
  private var pendingBackupFile:File?=null
  private var backupOutput:FileOutputStream?=null
  private val backupBuilder=StringBuilder()
- private val mediaDownloadBuilder=StringBuilder()
  private var mediaDownloadName="guvercin-medya"
  private var mediaDownloadMime="application/octet-stream"
+ private var mediaDownloadUri:Uri?=null
+ private var mediaDownloadOutput:java.io.OutputStream?=null
  override fun onCreate(savedInstanceState:Bundle?){
   super.onCreate(savedInstanceState)
   web=WebView(this)
@@ -296,22 +297,48 @@ class MainActivity:Activity(){
   }
   @JavascriptInterface
   fun beginMediaDownload(name:String,mime:String):Boolean{
-   return try{synchronized(mediaDownloadBuilder){mediaDownloadBuilder.setLength(0)};mediaDownloadName=name.replace(Regex("[\\\\\\\\/:*?\\\"<>|]"),"_").take(120).ifBlank{"guvercin-medya"};mediaDownloadMime=mime.ifBlank{"application/octet-stream"};true}catch(e:Exception){false}
+   return try{
+    mediaDownloadOutput?.close()
+    mediaDownloadOutput=null
+    mediaDownloadUri=null
+    mediaDownloadName=name.replace(Regex("[\\\\/:*?\\\"<>|]"),"_").take(120).ifBlank{"guvercin-medya"}
+    mediaDownloadMime=mime.ifBlank{"application/octet-stream"}
+    val values=ContentValues().apply{
+     put(MediaStore.MediaColumns.DISPLAY_NAME,mediaDownloadName)
+     put(MediaStore.MediaColumns.MIME_TYPE,mediaDownloadMime)
+     if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.Q){
+      put(MediaStore.MediaColumns.RELATIVE_PATH,Environment.DIRECTORY_DOWNLOADS+"/GuvercinAlbum")
+      put(MediaStore.MediaColumns.IS_PENDING,1)
+     }
+    }
+    val uri=contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,values)?:return false
+    val output=contentResolver.openOutputStream(uri)?:throw IOException("Dosya yazılamadı.")
+    mediaDownloadUri=uri
+    mediaDownloadOutput=output
+    true
+   }catch(e:Exception){Log.e("GuvercinAlbumMedia","Download start failed",e);false}
   }
   @JavascriptInterface
   fun appendMediaDownloadChunk(chunk:String):Boolean{
-   return try{if(chunk.length>20000)return false;synchronized(mediaDownloadBuilder){mediaDownloadBuilder.append(chunk)};true}catch(e:Exception){false}
+   return try{
+    if(chunk.length>70000)return false
+    val bytes=Base64.decode(chunk,Base64.DEFAULT)
+    synchronized(this){(mediaDownloadOutput?:return false).write(bytes)}
+    true
+   }catch(e:Exception){Log.e("GuvercinAlbumMedia","Download chunk failed",e);false}
   }
   @JavascriptInterface
   fun finishMediaDownload():Boolean{
    return try{
-    val encoded=synchronized(mediaDownloadBuilder){mediaDownloadBuilder.toString().also{mediaDownloadBuilder.setLength(0)}}
-    if(encoded.isBlank())return false
-    val bytes=Base64.decode(encoded,Base64.DEFAULT)
-    val values=ContentValues().apply{put(MediaStore.MediaColumns.DISPLAY_NAME,mediaDownloadName);put(MediaStore.MediaColumns.MIME_TYPE,mediaDownloadMime);if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.Q){put(MediaStore.MediaColumns.RELATIVE_PATH,Environment.DIRECTORY_DOWNLOADS+"/GuvercinAlbum");put(MediaStore.MediaColumns.IS_PENDING,1)}}
-    val uri=contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,values)?:return false
-    contentResolver.openOutputStream(uri)?.use{it.write(bytes);it.flush()}?:throw IOException("Dosya yazılamadı.")
-    if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.Q){val done=ContentValues().apply{put(MediaStore.MediaColumns.IS_PENDING,0)};contentResolver.update(uri,done,null,null)}
+    val output=synchronized(this){mediaDownloadOutput.also{mediaDownloadOutput=null}}?:return false
+    output.flush()
+    output.close()
+    val uri=mediaDownloadUri?:return false
+    if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.Q){
+     val done=ContentValues().apply{put(MediaStore.MediaColumns.IS_PENDING,0)}
+     contentResolver.update(uri,done,null,null)
+    }
+    mediaDownloadUri=null
     runOnUiThread{Toast.makeText(this@MainActivity,"Dosya İndirilenler/GüvercinAlbum klasörüne kaydedildi.",Toast.LENGTH_LONG).show()}
     true
    }catch(e:Exception){Log.e("GuvercinAlbumMedia","Download failed",e);runOnUiThread{Toast.makeText(this@MainActivity,"İndirme hatası: ${e.message}",Toast.LENGTH_LONG).show()};false}
