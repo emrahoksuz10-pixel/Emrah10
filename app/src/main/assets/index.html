@@ -95,7 +95,7 @@ function makeRestoreParser(){return {buf:'',pos:0,depth:0,inString:false,escape:
 async function consumeRestoreBuffer(final=false){const p=restoreParser;let i=p.pos;while(i<p.buf.length){
 if(p.mediaStream){
  const m=p.mediaStream;let end=p.buf.indexOf('"',i);
- if(end<0){let available=p.buf.length-i;let usable=available-(available%4);if(usable>0){const bin=atob(p.buf.slice(i,i+usable));const bytes=new Uint8Array(bin.length);for(let q=0;q<bin.length;q++)bytes[q]=bin.charCodeAt(q);m.parts.push(bytes);i+=usable;}p.buf=p.buf.slice(i);i=0;p.pos=0;break;}
+ if(end<0){const joined=m.carry+p.buf.slice(i);const usable=joined.length-(joined.length%4);if(usable>0){const bin=atob(joined.slice(0,usable));const bytes=new Uint8Array(bin.length);for(let q=0;q<bin.length;q++)bytes[q]=bin.charCodeAt(q);m.parts.push(bytes);}m.carry=joined.slice(usable);p.buf='';i=0;p.pos=0;break;}
  const segment=p.buf.slice(i,end);const joined=m.carry+segment;const usable=joined.length-(joined.length%4);if(usable){const bin=atob(joined.slice(0,usable));const bytes=new Uint8Array(bin.length);for(let q=0;q<bin.length;q++)bytes[q]=bin.charCodeAt(q);m.parts.push(bytes);}m.carry=joined.slice(usable);
  if(m.carry){const bin=atob(m.carry);const bytes=new Uint8Array(bin.length);for(let q=0;q<bin.length;q++)bytes[q]=bin.charCodeAt(q);m.parts.push(bytes);m.carry='';}
  i=end+1;if(p.buf[i]!=='}')throw new Error('Medya kaydının kapanış biçimi geçersiz.');i++;m.item.blob=new Blob(m.parts,{type:m.mime});delete m.item.blobData;restorePending.push(['media',m.item]);p.items++;p.mediaStream=null;p.depth=2;p.itemStart=-1;continue;
