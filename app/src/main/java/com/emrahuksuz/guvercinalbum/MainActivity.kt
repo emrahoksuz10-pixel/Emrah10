@@ -168,12 +168,8 @@ class MainActivity:Activity(){
     val chunk=Base64.encodeToString(buffer,0,count,Base64.NO_WRAP)
     web.evaluateJavascript("window.appendRestoreBackupChunk && window.appendRestoreBackupChunk('$chunk')"){accepted->
      if(accepted=="true"){
-      web.evaluateJavascript("window.waitRestoreChunk()"){ready->
-       if(ready=="true")sendNext() else{
-        try{input.close()}catch(_:Exception){}
-        Toast.makeText(this,"Yedek işlenirken hata oluştu: "+readRestoreError()+". Mevcut veri deposu korunmuştur.",Toast.LENGTH_LONG).show()
-       }
-      }
+      pendingRestoreInput=input
+      web.evaluateJavascript("window.waitRestoreChunk().then(function(ok){AndroidBackup.onRestoreChunkReady(!!ok,String(window.restoreError||''));}).catch(function(e){AndroidBackup.onRestoreChunkReady(false,String(e&&e.message||e));})",null)
      }else{
       try{input.close()}catch(_:Exception){}
       Toast.makeText(this,"Yedek aktarımı durdu: "+readRestoreError(),Toast.LENGTH_LONG).show()
@@ -185,9 +181,6 @@ class MainActivity:Activity(){
    }
   }
   sendNext()
- }
- private fun readRestoreError():String{
-  return "JavaScript/IndexedDB işlem hatası"
  }
  private fun outputSize(uri:Uri):Long{
   return try{contentResolver.query(uri,arrayOf(OpenableColumns.SIZE),null,null,null)?.use{c->if(c.moveToFirst()&&!c.isNull(0))c.getLong(0) else -1L}?:-1L}catch(_:Exception){-1L}
@@ -203,6 +196,18 @@ class MainActivity:Activity(){
      try{input.close()}catch(_:Exception){}
      Toast.makeText(this@MainActivity,"Yedek başlatılamadı: "+(error?.ifBlank{"IndexedDB açılamadı."}?: "IndexedDB açılamadı."),Toast.LENGTH_LONG).show()
     }else continueRestoreBackup(input)
+   }
+  }
+  @JavascriptInterface
+  fun onRestoreChunkReady(ok:Boolean,error:String?){
+   runOnUiThread{
+    val input=pendingRestoreInput
+    pendingRestoreInput=null
+    if(input==null)return@runOnUiThread
+    if(ok)continueRestoreBackup(input) else{
+     try{input.close()}catch(_:Exception){}
+     Toast.makeText(this@MainActivity,"Yedek işlenirken hata oluştu: "+(error?.ifBlank{"Bilinmeyen IndexedDB hatası"}?: "Bilinmeyen IndexedDB hatası")+". Mevcut veri deposu korunmuştur.",Toast.LENGTH_LONG).show()
+    }
    }
   }
   @JavascriptInterface
