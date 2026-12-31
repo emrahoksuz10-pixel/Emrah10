@@ -149,52 +149,62 @@ class MainActivity:Activity(){
    }
   }
  }
+ private var pendingRestoreInput:java.io.InputStream?=null
  private fun streamRestoreBackup(input:java.io.InputStream,declaredSize:Long){
-  web.evaluateJavascript("(async()=>await window.beginRestoreBackupFromAndroid())()"){result->
-   if(result!="true"){
-    input.close()
-    web.evaluateJavascript("String(window.restoreError||'Geri yükleme başlatılamadı; IndexedDB açılamadı.')"){detail->
-     val message=try{org.json.JSONTokener(detail).nextValue().toString()}catch(_:Exception){"Geri yükleme başlatılamadı; IndexedDB açılamadı."}
-     Toast.makeText(this,"Yedek başlatılamadı: "+message,Toast.LENGTH_LONG).show()
+  pendingRestoreInput=input
+  web.evaluateJavascript("window.beginRestoreBackupFromAndroid().then(function(ok){AndroidBackup.onRestoreStarted(!!ok,String(window.restoreError||''));}).catch(function(e){AndroidBackup.onRestoreStarted(false,String(e&&e.message||e));})",null)
+ }
+ private fun continueRestoreBackup(input:java.io.InputStream){
+  val buffer=ByteArray(48*1024)
+  fun sendNext(){
+   try{
+    val count=input.read(buffer)
+    if(count<0){
+     input.close()
+     web.evaluateJavascript("window.finishRestoreBackupFromAndroid && window.finishRestoreBackupFromAndroid()",null)
+     return
     }
-    return@evaluateJavascript
-   }
-   val buffer=ByteArray(48*1024)
-   fun sendNext(){
-    try{
-     val count=input.read(buffer)
-     if(count<0){
-      input.close()
-      web.evaluateJavascript("window.finishRestoreBackupFromAndroid && window.finishRestoreBackupFromAndroid()",null)
-      return
-     }
-     if(count==0){sendNext();return}
-     val chunk=Base64.encodeToString(buffer,0,count,Base64.NO_WRAP)
-     web.evaluateJavascript("window.appendRestoreBackupChunk && window.appendRestoreBackupChunk('$chunk')"){accepted->
-      if(accepted=="true"){
-       web.evaluateJavascript("(async()=>await window.waitRestoreChunk())()"){ready->
-        if(ready=="true")sendNext() else{
-         try{input.close()}catch(_:Exception){}
-         Toast.makeText(this,"Yedek işlenirken hata oluştu. Veri deposu korunmuştur.",Toast.LENGTH_LONG).show()
-        }
+    if(count==0){sendNext();return}
+    val chunk=Base64.encodeToString(buffer,0,count,Base64.NO_WRAP)
+    web.evaluateJavascript("window.appendRestoreBackupChunk && window.appendRestoreBackupChunk('$chunk')"){accepted->
+     if(accepted=="true"){
+      web.evaluateJavascript("window.waitRestoreChunk()"){ready->
+       if(ready=="true")sendNext() else{
+        try{input.close()}catch(_:Exception){}
+        Toast.makeText(this,"Yedek işlenirken hata oluştu: "+readRestoreError()+". Mevcut veri deposu korunmuştur.",Toast.LENGTH_LONG).show()
        }
-      }else{
-       try{input.close()}catch(_:Exception){}
-       Toast.makeText(this,"Yedek aktarımı durdu: WebView parçası işleyemedi.",Toast.LENGTH_LONG).show()
       }
+     }else{
+      try{input.close()}catch(_:Exception){}
+      Toast.makeText(this,"Yedek aktarımı durdu: "+readRestoreError(),Toast.LENGTH_LONG).show()
      }
-    }catch(e:Exception){
-     try{input.close()}catch(_:Exception){}
-     Toast.makeText(this,"Yedek aktarımı kesildi: ${e.message}",Toast.LENGTH_LONG).show()
     }
+   }catch(e:Exception){
+    try{input.close()}catch(_:Exception){}
+    Toast.makeText(this,"Yedek aktarımı kesildi: ${e.message}",Toast.LENGTH_LONG).show()
    }
-   sendNext()
   }
+  sendNext()
+ }
+ private fun readRestoreError():String{
+  return "JavaScript/IndexedDB işlem hatası"
  }
  private fun outputSize(uri:Uri):Long{
   return try{contentResolver.query(uri,arrayOf(OpenableColumns.SIZE),null,null,null)?.use{c->if(c.moveToFirst()&&!c.isNull(0))c.getLong(0) else -1L}?:-1L}catch(_:Exception){-1L}
  }
  private inner class BackupBridge{
+  @JavascriptInterface
+  fun onRestoreStarted(ok:Boolean,error:String?){
+   runOnUiThread{
+    val input=pendingRestoreInput
+    pendingRestoreInput=null
+    if(input==null)return@runOnUiThread
+    if(!ok){
+     try{input.close()}catch(_:Exception){}
+     Toast.makeText(this@MainActivity,"Yedek başlatılamadı: "+(error?.ifBlank{"IndexedDB açılamadı."}?: "IndexedDB açılamadı."),Toast.LENGTH_LONG).show()
+    }else continueRestoreBackup(input)
+   }
+  }
   @JavascriptInterface
   fun chooseBackupFile(){
    runOnUiThread{
