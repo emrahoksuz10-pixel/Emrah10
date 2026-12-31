@@ -124,10 +124,18 @@ class MainActivity:Activity(){
     try{
      if(file.length()==0L)throw IOException("Yedek verisi boş; kaynak dosya 0 bayt.")
      val expected=file.length()
-     val out=contentResolver.openOutputStream(data.data!!,"w") ?: throw IOException("Seçilen konumda dosya yazma izni açılamadı.")
-     out.use{output->
-      file.inputStream().use{input->input.copyTo(output,64*1024)}
-      output.flush()
+     // Write through a seekable descriptor and sync before closing.
+     val pfd=contentResolver.openFileDescriptor(data.data!!,"rwt")
+       ?: throw IOException("Seçilen konumda dosya yazma izni açılamadı.")
+     pfd.use{descriptor->
+      FileOutputStream(descriptor.fileDescriptor).use{output->
+       file.inputStream().use{input->
+        val copied=input.copyTo(output,64*1024)
+        if(copied!=expected)throw IOException("Eksik kopyalama: kaynak "+expected+" bayt, yazılan "+copied+" bayt.")
+       }
+       output.flush()
+       output.fd.sync()
+      }
      }
      val verified=contentResolver.openInputStream(data.data!!)?.use{input->
       var total=0L
@@ -135,7 +143,7 @@ class MainActivity:Activity(){
       while(true){val count=input.read(buffer);if(count<0)break;total+=count}
       total
      } ?: throw IOException("Kaydedilen yedek dosyası yeniden okunamadı.")
-     if(verified!=expected)throw IOException("Yedek doğrulaması başarısız: kaynak "+expected+" bayt, kaydedilen "+verified+" bayt.")
+     if(verified<=0L||verified!=expected)throw IOException("Yedek doğrulaması başarısız: kaynak "+expected+" bayt, kaydedilen "+verified+" bayt.")
      Toast.makeText(this,"Yedek başarıyla kaydedildi ve doğrulandı ("+verified+" bayt).",Toast.LENGTH_LONG).show()
     }catch(e:Exception){
      Toast.makeText(this,"Yedek kaydedilemedi: "+e.message,Toast.LENGTH_LONG).show()
