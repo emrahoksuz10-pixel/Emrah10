@@ -161,7 +161,7 @@ class MainActivity:Activity(){
     val count=input.read(buffer)
     if(count<0){
      input.close()
-     web.evaluateJavascript("window.finishRestoreBackupFromAndroid && window.finishRestoreBackupFromAndroid()",null)
+     web.evaluateJavascript("window.finishRestoreBackupFromAndroid().then(function(ok){AndroidBackup.onRestoreFinished(!!ok,String(window.restoreError||''));}).catch(function(e){AndroidBackup.onRestoreFinished(false,String(e&&e.message||e));})",null)
      return
     }
     if(count==0){sendNext();return}
@@ -196,6 +196,14 @@ class MainActivity:Activity(){
      try{input.close()}catch(_:Exception){}
      Toast.makeText(this@MainActivity,"Yedek başlatılamadı: "+(error?.ifBlank{"IndexedDB açılamadı."}?: "IndexedDB açılamadı."),Toast.LENGTH_LONG).show()
     }else continueRestoreBackup(input)
+   }
+  }
+  @JavascriptInterface
+  fun onRestoreFinished(ok:Boolean,error:String?){
+   runOnUiThread{
+    pendingRestoreInput=null
+    if(ok)Toast.makeText(this@MainActivity,"Yedek geri yükleme tamamlandı.",Toast.LENGTH_LONG).show()
+    else Toast.makeText(this@MainActivity,"Yedek tamamlanamadı: "+(error?.ifBlank{"Dosya doğrulanamadı veya kayıtlar tamamlanamadı."}?: "Dosya doğrulanamadı veya kayıtlar tamamlanamadı.")+". Önceki veri deposu korunmuştur.",Toast.LENGTH_LONG).show()
    }
   }
   @JavascriptInterface
