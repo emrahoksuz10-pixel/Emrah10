@@ -150,7 +150,7 @@ class MainActivity:Activity(){
   }
  }
  private fun streamRestoreBackup(input:java.io.InputStream,declaredSize:Long){
-  web.evaluateJavascript("window.beginRestoreBackupFromAndroid && window.beginRestoreBackupFromAndroid()"){result->
+  web.evaluateJavascript("(async()=>await window.beginRestoreBackupFromAndroid())()"){result->
    if(result!="true"){
     input.close()
     Toast.makeText(this,"Yedek aktarımı başlatılamadı.",Toast.LENGTH_LONG).show()
@@ -168,9 +168,16 @@ class MainActivity:Activity(){
      if(count==0){sendNext();return}
      val chunk=Base64.encodeToString(buffer,0,count,Base64.NO_WRAP)
      web.evaluateJavascript("window.appendRestoreBackupChunk && window.appendRestoreBackupChunk('$chunk')"){accepted->
-      if(accepted=="true")sendNext() else{
-       input.close()
-       Toast.makeText(this,"Yedek aktarımı sırasında parça doğrulanamadı.",Toast.LENGTH_LONG).show()
+      if(accepted=="true"){
+       web.evaluateJavascript("(async()=>await window.waitRestoreChunk())()"){ready->
+        if(ready=="true")sendNext() else{
+         try{input.close()}catch(_:Exception){}
+         Toast.makeText(this,"Yedek işlenirken hata oluştu. Veri deposu korunmuştur.",Toast.LENGTH_LONG).show()
+        }
+       }
+      }else{
+       try{input.close()}catch(_:Exception){}
+       Toast.makeText(this,"Yedek aktarımı durdu: WebView parçası işleyemedi.",Toast.LENGTH_LONG).show()
       }
      }
     }catch(e:Exception){
