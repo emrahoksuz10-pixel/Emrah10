@@ -172,7 +172,7 @@ class MainActivity:Activity(){
       web.evaluateJavascript("window.waitRestoreChunk().then(function(ok){AndroidBackup.onRestoreChunkReady(!!ok,String(window.restoreError||''));}).catch(function(e){AndroidBackup.onRestoreChunkReady(false,String(e&&e.message||e));})",null)
      }else{
       try{input.close()}catch(_:Exception){}
-      Toast.makeText(this,"Yedek aktarımı durdu: "+readRestoreError(),Toast.LENGTH_LONG).show()
+      Toast.makeText(this,"Yedek aktarımı durdu: WebView parçası işleyemedi.",Toast.LENGTH_LONG).show()
      }
     }
    }catch(e:Exception){
