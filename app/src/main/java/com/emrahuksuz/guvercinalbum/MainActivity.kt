@@ -124,13 +124,10 @@ class MainActivity:Activity(){
     try{
      if(file.length()==0L)throw IOException("Yedek verisi boş; kaynak dosya 0 bayt.")
      val expected=file.length()
-     val descriptor=contentResolver.openFileDescriptor(data.data!!,"w") ?: throw IOException("Seçilen konumda dosya yazma izni açılamadı.")
-     descriptor.use{pfd->
-      FileOutputStream(pfd.fileDescriptor).use{out->
-       file.inputStream().use{input->input.copyTo(out,64*1024)}
-       out.flush()
-       out.fd.sync()
-      }
+     val out=contentResolver.openOutputStream(data.data!!,"w") ?: throw IOException("Seçilen konumda dosya yazma izni açılamadı.")
+     out.use{output->
+      file.inputStream().use{input->input.copyTo(output,64*1024)}
+      output.flush()
      }
      val verified=contentResolver.openInputStream(data.data!!)?.use{input->
       var total=0L
