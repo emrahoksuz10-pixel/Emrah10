@@ -153,7 +153,10 @@ class MainActivity:Activity(){
   web.evaluateJavascript("(async()=>await window.beginRestoreBackupFromAndroid())()"){result->
    if(result!="true"){
     input.close()
-    Toast.makeText(this,"Yedek aktarımı başlatılamadı.",Toast.LENGTH_LONG).show()
+    web.evaluateJavascript("String(window.restoreError||'Geri yükleme başlatılamadı; IndexedDB açılamadı.')"){detail->
+     val message=try{org.json.JSONTokener(detail).nextValue().toString()}catch(_:Exception){"Geri yükleme başlatılamadı; IndexedDB açılamadı."}
+     Toast.makeText(this,"Yedek başlatılamadı: "+message,Toast.LENGTH_LONG).show()
+    }
     return@evaluateJavascript
    }
    val buffer=ByteArray(48*1024)
